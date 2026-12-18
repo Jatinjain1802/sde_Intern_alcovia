@@ -8,43 +8,55 @@ def normalize(text):
     return " ".join(re.findall(r"\w+", text.casefold()))
 
 
-# Match topics on both the query and question, without relying on FAQ IDs.
-# Each tuple lists required concepts. Alternatives within a concept use |.
+# First matching intent wins, independent of fixture order. Each tuple
+# requires every concept, with alternatives separated by |.
+SESSION = r"sessions?|appointments?|check ins?"
+PAYMENT = (
+    r"payment (?:methods?|options?|modes?)|ways to pay|how (?:can|do|should) (?:i|we) pay$"
+    r"|pay (?:for )?(?:the |my )?(?:alcovia |program(?:me)? )?fees?$"
+    r"|pay (?:for )?(?:the )?(?:alcovia|program(?:me)?)$"
+    r"|pay (?:by|with|via|in) (?:a )?(?:(?:debit |credit )?cards?|upi|net banking|install?ments?)$"
+    r"|^(?:upi|install?ments?)$"
+)
 TOPICS = [
-    (r"alcovia", r"program(?:me)?|what is alcovia$"),
-    (r"re ?schedul\w*",),
     (r"refund\w*|money back",),
-    (r"sessions?|appointments?|check ins?", r"how long|duration|length|minutes"),
-    (r"miss(?:ed|es|ing)?|no show", r"sessions?|appointments?"),
+    (r"escalations?|sla",),
+    (r"discount\w*", r"coach\w*|retention|renewal|without approval"),
+    (r"paus\w*|put on hold",),
+    (r"re ?schedul\w*",),
+    (r"miss(?:ed|es|ing)?|skip(?:ped|s|ping)?|no show", SESSION),
+    (r"change|switch|replace|different|new", r"mentors?"),
+    (SESSION, r"how long|duration|length|minutes"),
     (r"contact|reach|message|talk to", r"coach"),
     (r"progress reports?|parent reports?|parent updates?",),
     (r"download|install", r"app"),
-    (r"workshops?",),
-    (r"change|switch|replace|different|new", r"mentors?"),
-    (r"paus\w*|put on hold",),
+    (r"workshops?", r"when|what time|what day|dates?|schedule|timings?|how often|^workshops?$"),
     (r"road ?map",),
     (r"progress", r"track\w*|monitor\w*|measur\w*"),
-    (r"payments?|pay|upi|install?ments?",),
-    (r"siblings?|second child",),
+    (r"siblings?|second child", r"discount\w*|fee\w*|cheaper"),
     (r"winter|december", r"break|holidays?|vacation|closure"),
-    (r"privacy|data protection|student data|data protected|data security",),
-    (r"retention|renewal",),
-    (r"escalations?|sla",),
+    (r"privacy|data protection|student data|data protected|data security|data access",),
     (r"whats ?app|support hours",),
     (r"certificates?|certification",),
     (r"university|college", r"applications?|apply|admissions?"),
+    (PAYMENT,),
+    (r"^(?:(?:what is|tell me about|describe) (?:the )?)?alcovia(?: program(?:me)?)?$",),
 ]
 
 
-def topics(text):
+def topic(text):
     words = set(text.split())
-    if words & {"session", "sessions", "appointment", "appointments"}:
-        moving = words & {"move", "moving", "postpone", "reschedule", "rescheduling"}
-        retiming = "change" in words and words & {"time", "timing", "timings"}
-        if moving or retiming:
-            text = "reschedule"
-    return {groups for groups in TOPICS
-            if all(re.search(rf"\b(?:{pattern})\b", text) for pattern in groups)}
+    if re.search(rf"\b(?:{SESSION})\b", text):
+        if words & {"move", "moved", "moving", "postpone", "postponed", "change", "shift"}:
+            text += " reschedule"
+    if "data" in words and words & {"see", "view", "access", "visible", "protect"}:
+        text += " privacy"
+    if words & {"retention", "renewal"}:
+        text += " discount"
+    for concepts in TOPICS:
+        if all(re.search(rf"\b(?:{pattern})\b", text) for pattern in concepts):
+            return concepts
+    return None
 
 
 @tool({"query": string("A specific policy question, e.g. how much notice to reschedule?")},
@@ -59,11 +71,11 @@ def search_faqs(ctx, args):
             if key not in latest or latest[key]["updated_at"] < row["updated_at"]:
                 latest[key] = row
 
-    wanted = topics(query)
+    wanted = topic(query)
     results = []
     for question, row in latest.items():
         if row["audience"] != "all" and not (row["audience"] == "internal" and ctx.role == "coach"):
             continue
-        if question == query or (query not in latest and wanted & topics(question)):
+        if question == query or (query not in latest and wanted and wanted == topic(question)):
             results.append({k: row[k] for k in ("faq_id", "question", "answer", "updated_at")})
     return {"results": results}
