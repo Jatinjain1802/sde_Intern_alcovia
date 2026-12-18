@@ -38,11 +38,15 @@ def check_slot(state, session, start, end):
             raise ToolError("That slot is unavailable. Ask for another time.")
 
 
-@tool({"session_id": string("Exact session_id selected from list_sessions, status upcoming."),
+@tool({"session_id": string("Confirmed session_id from list_sessions. Never infer a booking."),
        "new_datetime": string("Confirmed ISO time with offset, e.g. 2026-12-28T17:30:00+05:30.",
                               pattern=TIMESTAMP)}, required=["session_id", "new_datetime"])
 def reschedule_session(ctx, args):
-    """Move a confirmed booking. Both starts need 12 hours' notice. Up to three moves per student per month. Ask before trying a different slot."""
+    """
+    Move an active student's confirmed booking. Both starts need 12 hours' notice.
+    Limit three moves per student per IST month. Avoid Dec 30 through Jan 3.
+    Stop on forbidden. For an unavailable slot, ask before trying another time.
+    """
     state = ctx.state
     session = state.sessions.get(args["session_id"])
     if not session or session["student_id"] not in ctx.visible:

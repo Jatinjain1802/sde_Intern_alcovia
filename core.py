@@ -145,7 +145,7 @@ def tool(properties, required=()):
     def register(fn):
         schema = {"type": "object", "properties": properties, "required": list(required),
                   "additionalProperties": False}
-        spec = {"name": fn.__name__, "description": fn.__doc__, "parameters": schema}
+        spec = {"name": fn.__name__, "description": " ".join(fn.__doc__.split()), "parameters": schema}
         TOOLS[fn.__name__] = (spec, fn)
         return fn
     return register

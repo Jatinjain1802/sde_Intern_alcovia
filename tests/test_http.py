@@ -55,11 +55,47 @@ class StudentTests(HttpCase):
     def test_sample(self):
         self.sample("list_students")
 
-    def test_schema(self):
-        spec = next(s for s in self.request("/tools") if s["name"] == "list_students")
-        self.assertTrue(spec["description"])
-        self.assertFalse(spec["parameters"]["additionalProperties"])
-        self.assertEqual(spec["parameters"]["properties"]["name"]["type"], "string")
+    def test_tool_contracts(self):
+        # Each pair lists required and optional arguments respectively.
+        expected = {
+            "list_students": (set(), {"name"}),
+            "get_roadmap": ({"student_id"}, set()),
+            "list_sessions": ({"student_id"}, {"status"}),
+            "get_progress": ({"student_id"}, {"from", "to"}),
+            "search_faqs": ({"query"}, set()),
+            "reschedule_session": ({"session_id", "new_datetime"}, set()),
+            "escalate_to_coach": ({"student_id", "reason", "summary"}, set()),
+            "log_feedback": ({"student_id", "text"}, set()),
+        }
+        specs = self.request("/tools")
+        self.assertCountEqual([s["name"] for s in specs], expected.keys())
+        for spec in specs:
+            required, optional = expected[spec["name"]]
+            self.assertTrue(spec["description"].strip())
+            schema = spec["parameters"]
+            self.assertEqual(schema["type"], "object")
+            self.assertFalse(schema["additionalProperties"])
+            self.assertCountEqual(schema["required"], required)
+            self.assertEqual(schema["properties"].keys(), required | optional)
+            for key, field in schema["properties"].items():
+                self.assertEqual(field["type"], "string")
+                self.assertTrue(field["description"].strip())
+                self.assertNotRegex("   ", field["pattern"])
+                if key == "status":
+                    self.assertCountEqual(field["enum"], ["past", "upcoming"])
+                if key in ("from", "to"):
+                    self.assertEqual(field["format"], "date")
+
+    def test_denials_do_not_reveal_student_existence(self):
+        self.request("/reset", {})
+        for caller, role in (("C01", "coach"), ("ST001", "teen"), ("P001", "parent")):
+            for tool, args in [("get_roadmap", {}), ("log_feedback", {"text": "Issue"}),
+                               ("escalate_to_coach", {"reason": "support", "summary": "Help"})]:
+                known = self.call(tool, caller, role, student_id="ST003", **args)
+                unknown = self.call(tool, caller, role, student_id="ST999", **args)
+                self.assertError(known, "forbidden")
+                self.assertEqual(known, unknown)
+        self.assertEqual(self.log.read_bytes(), b"")
 
     def test_invalid_inputs(self):
         for body in [b"{", [], {}, {"caller_id": "P001", "role": "parent", "args": []}]:

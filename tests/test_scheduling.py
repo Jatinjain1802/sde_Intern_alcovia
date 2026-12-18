@@ -89,20 +89,6 @@ class ScheduleTests(HttpCase):
         self.assertEqual(self.server.state.actions, [])
         self.assertEqual(self.log.read_bytes(), b"")
 
-    def test_all_examples_and_discovery(self):
-        specs = self.request("/tools")
-        self.assertEqual(len(specs), 8)
-        by_name = {s["name"]: s for s in specs}
+    def test_all_examples(self):
         for example in load("sample_calls"):
-            name = example["tool"]
-            self.assertTrue(by_name[name]["description"])
-            schema = by_name[name]["parameters"]
-            self.assertEqual(schema["type"], "object")
-            self.assertFalse(schema["additionalProperties"])
-            args = example["request"]["args"]
-            self.assertLessEqual(set(schema["required"]), args.keys())
-            self.assertLessEqual(args.keys(), schema["properties"].keys())
-            for field in schema["properties"].values():
-                self.assertEqual(field["type"], "string")
-                self.assertTrue(field["description"])
-            self.sample(name)
+            self.sample(example["tool"])

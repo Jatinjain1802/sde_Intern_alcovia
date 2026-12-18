@@ -7,7 +7,10 @@ from core import STUDENT, ToolError, string, tool
 
 @tool({"name": string("Optional case-insensitive part of the student's name.")})
 def list_students(ctx, args):
-    """Find accessible students before using an ID. If several match, ask which one. Never guess an ID."""
+    """
+    Find students in the caller's scope. Omit name to list all. If several match,
+    ask which student before using an ID. Never guess or retry forbidden access.
+    """
     query = args.get("name", "").strip().casefold()
     result = []
     for sid in sorted(ctx.visible):
@@ -40,7 +43,10 @@ def disputes_completion(text, completed):
 
 @tool({"student_id": STUDENT}, required=["student_id"])
 def get_roadmap(ctx, args):
-    """Read goals and milestones. If missing or contradicted by later logs, ask the coach to confirm."""
+    """
+    Read goals and milestones. On not_found, report that no roadmap is recorded.
+    On needs_clarification, resolve the student choice or confirm disputed progress with the coach.
+    """
     sid = args["student_id"]
     roadmap = ctx.state.roadmaps.get(sid)
     if not roadmap:
@@ -59,7 +65,10 @@ def get_roadmap(ctx, args):
        "from": string("First day, inclusive (YYYY-MM-DD).", format="date"),
        "to": string("Last day, inclusive (YYYY-MM-DD).", format="date")}, required=["student_id"])
 def get_progress(ctx, args):
-    """Read dated progress entries, oldest first. Omit either bound for an open range. Empty means no records."""
+    """
+    Read progress oldest first. Omit either date for an open range. Empty means no entries.
+    On invalid_request, check the date format and that from is no later than to.
+    """
     start, end = args.get("from", "0001-01-01"), args.get("to", "9999-12-31")
     if start > end:
         raise ToolError("from must not be later than to.")
@@ -89,7 +98,10 @@ def public_session(session):
        "status": string("Use upcoming for booked future sessions or past for elapsed starts.",
                         enum=["upcoming", "past"])}, required=["student_id"])
 def list_sessions(ctx, args):
-    """Find sessions in chronological order. Omit status for all including cancellations. Null means no family summary."""
+    """
+    Find sessions in time order. Omit status for all, including cancellations.
+    Null means no family summary. On a break conflict, ask the coach before promising a booking.
+    """
     result = []
     for session in ctx.state.sessions.values():
         if session["student_id"] != args["student_id"]:

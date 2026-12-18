@@ -62,7 +62,10 @@ def topic(text):
 @tool({"query": string("A specific policy question, e.g. how much notice to reschedule?")},
       required=["query"])
 def search_faqs(ctx, args):
-    """Look up current programme policies. If no results, ask for a more specific question or refer to a coach."""
+    """
+    Find current programme policies available to this caller. Ask one specific question.
+    If empty, request details or refer to a coach. Never infer an answer.
+    """
     query = normalize(args["query"])
     latest = {}
     for row in ctx.state.faqs:
