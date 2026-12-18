@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 
 from actions import record
 from core import ToolError, string, tool
-from tools import public_session, start_time
+from tools import overlaps_break, public_session, start_time
 
 
 NOTICE = timedelta(hours=12)
@@ -23,13 +23,9 @@ def interval(value, duration, zone):
         raise ToolError("Supply a valid date and time including Z or a UTC offset.") from None
 
 
-def winter_break(day):
-    return (day.month, day.day) >= (12, 30) or (day.month, day.day) <= (1, 3)
-
-
 def check_slot(state, session, start, end):
     # Half-open intervals allow a session to end exactly at the next start.
-    if winter_break(start) or winter_break(end - timedelta(microseconds=1)):
+    if overlaps_break(start, end):
         raise ToolError("No sessions during winter break. Ask for another date.")
     for other in state.sessions.values():
         if other is session or other["status"] != "scheduled":

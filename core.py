@@ -166,9 +166,6 @@ def call(state, name, body):
     args = body["args"]
     if not isinstance(args, dict) or args.keys() - schema["properties"].keys():
         raise ToolError("Use only the arguments listed in GET /tools.")
-    for key in schema["required"]:
-        if key not in args:
-            raise ToolError(f"Missing required argument {key}.")
     for key, value in args.items():
         rule = schema["properties"][key]
         if not isinstance(value, str) or not value.strip():
@@ -184,6 +181,11 @@ def call(state, name, body):
                     raise ValueError
             except ValueError:
                 raise ToolError(f"{key} must be a valid YYYY-MM-DD date.") from None
+    missing = [key for key in schema["required"] if key not in args]
+    if missing == ["student_id"] and len(ctx.visible) > 1:
+        raise ToolError("Use list_students and ask which student to select.", "needs_clarification")
+    if missing:
+        raise ToolError(f"Missing required argument {missing[0]}.")
     if "student_id" in args:
         ctx.student(args["student_id"])
     return handler(ctx, args)

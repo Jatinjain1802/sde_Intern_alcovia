@@ -1,5 +1,6 @@
 """Student read tools. All student_id parameters are authorized in core.call."""
-from datetime import datetime
+import re
+from datetime import datetime, timedelta
 
 from core import STUDENT, ToolError, string, tool
 
@@ -19,7 +20,22 @@ def list_students(ctx, args):
 
 
 def normalize(text):
-    return " ".join(text.casefold().split())
+    return " ".join(re.findall(r"\w+", text.casefold()))
+
+
+def disputes_completion(text, completed):
+    # Require an explicit status next to the milestone in the same clause.
+    status = (r"(?:(?:is |remains |was )?(?:still )?"
+              r"(?:incomplete|pending|not (?:yet )?(?:submitted|complete|done))"
+              r"|has not (?:yet )?been submitted)\b")
+    resolved = r"^(?: but| and)? (?:is now|now|has since been) (?:complete|completed|done|submitted)\b"
+    for clause in re.split(r"[.!?;\n]", text):
+        words = normalize(clause)
+        for title in completed:
+            match = re.search(rf"\b{re.escape(title)} {status}", words)
+            if match and not re.match(resolved, words[match.end():]):
+                return True
+    return False
 
 
 @tool({"student_id": STUDENT}, required=["student_id"])
@@ -33,8 +49,7 @@ def get_roadmap(ctx, args):
                  for m in goal["milestones"] if m["status"] == "done"}
     for entry in ctx.state.progress.get(sid, []):
         if entry["date"] > roadmap["updated_at"]:
-            text = normalize(entry["text"])
-            if any(f"'{title}' is still pending" in text for title in completed):
+            if disputes_completion(entry["text"], completed):
                 raise ToolError("Newer progress disputes a completed milestone. Confirm with the coach.",
                                 "needs_clarification")
     return roadmap
@@ -57,6 +72,14 @@ def start_time(session):
     return datetime.fromisoformat(session["start"])
 
 
+def overlaps_break(start, end):
+    """Check a short, half-open booking in local IST against the annual break."""
+    def closed(day):
+        return (day.month, day.day) >= (12, 30) or (day.month, day.day) <= (1, 3)
+
+    return closed(start) or closed(end - timedelta(microseconds=1))
+
+
 def public_session(session):
     fields = ("session_id", "student_id", "type", "mentor_name", "start", "duration_min", "status")
     return {**{k: session[k] for k in fields}, "summary": session["summary_for_family"] or None}
@@ -71,9 +94,14 @@ def list_sessions(ctx, args):
     for session in ctx.state.sessions.values():
         if session["student_id"] != args["student_id"]:
             continue
-        future = start_time(session) > ctx.state.now
-        if args.get("status") == "upcoming" and (not future or session["status"] != "scheduled"):
-            continue
+        start = start_time(session).astimezone(ctx.state.now.tzinfo)
+        future = start > ctx.state.now
+        if args.get("status") == "upcoming":
+            if not future or session["status"] != "scheduled":
+                continue
+            if overlaps_break(start, start + timedelta(minutes=session["duration_min"])):
+                raise ToolError("Booking conflicts with winter break. Confirm with the coach.",
+                                "needs_clarification")
         if args.get("status") == "past" and future:
             continue
         result.append(public_session(session))

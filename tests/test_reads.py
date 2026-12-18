@@ -1,4 +1,5 @@
 import json
+from unittest.mock import patch
 
 from core import load
 from tests.test_http import HttpCase
@@ -20,13 +21,55 @@ class ReadTests(HttpCase):
         for tool in ("get_progress", "list_sessions", "get_roadmap"):
             for caller, role in (("P001", "parent"), ("C01", "coach"), ("ST001", "teen")):
                 self.assertError(self.call(tool, caller, role, student_id="ST015"), "forbidden")
-            self.assertError(self.call(tool, "P004", "parent"))
+            self.assertError(self.call(tool, "P004", "parent"), "needs_clarification")
+            self.assertError(self.call(tool, "P001", "parent"))
+            self.assertError(self.call(tool, "P999", "parent"), "forbidden")
 
     def test_unavailable_roadmaps(self):
         self.assertError(self.read("get_roadmap", "ST015"), "not_found")
         self.assertError(self.read("get_roadmap", "ST002"), "needs_clarification")
         progress = self.read("get_progress", "ST002")["data"]["entries"]
         self.assertEqual(progress[-1]["log_id"], "L057")
+
+    def test_ambiguous_action_never_guesses(self):
+        self.request("/reset", {})
+        self.assertError(self.call("log_feedback", "P004", "parent", text="Slow"), "needs_clarification")
+        self.assertError(self.call("escalate_to_coach", "C01", "coach", reason="support", summary="Help"),
+                         "needs_clarification")
+        self.assertError(self.call("log_feedback", "P004", "parent"))
+        self.assertError(self.call("log_feedback", "P004", "parent", text=" "))
+        self.assertEqual(self.log.read_bytes(), b"")
+
+    def test_conflict_must_be_explicit_and_newer(self):
+        entry = next(e for e in self.server.state.progress["ST002"] if e["log_id"] == "L057")
+        for text in ("Build the first prototype is incomplete.",
+                     "BUILD THE FIRST PROTOTYPE: not submitted yet",
+                     "Build the first prototype is not yet complete.",
+                     "Build the first prototype is not done.",
+                     "Build the first prototype has not been submitted.",
+                     "Build the first prototype remains pending."):
+            with patch.dict(entry, text=text):
+                self.assertError(self.read("get_roadmap", "ST002"), "needs_clarification")
+            with patch.dict(entry, text=text, date="2026-12-01"):
+                self.assertTrue(self.read("get_roadmap", "ST002")["ok"])
+        for text in ("Build the first prototype is no longer pending.",
+                     "Build the first prototype was pending but now complete.",
+                     "Build the first prototype is done.",
+                     "Build the first prototype is done, the draft has not been submitted.",
+                     "Build the first prototype is complete. Other work is pending.",
+                     "Build the first prototype. Pending task is the next report."):
+            with patch.dict(entry, text=text):
+                self.assertTrue(self.read("get_roadmap", "ST002")["ok"])
+
+    def test_break_booking_needs_confirmation_until_moved(self):
+        self.assertError(self.read("list_sessions", "ST015", status="upcoming"), "needs_clarification")
+        self.assertIn("S068", self.sessions("ST015"))
+        target = "2027-01-06T10:00:00Z"
+        moved = self.call("reschedule_session", "P015", "parent", session_id="S068", new_datetime=target)
+        self.assertTrue(moved["ok"])
+        self.assertEqual(self.sessions("ST015", status="upcoming")["S068"]["start"], target)
+        self.request("/reset", {})
+        self.assertError(self.read("list_sessions", "ST015", status="upcoming"), "needs_clarification")
 
     def test_normalize_dates_and_ids(self):
         for sid, day in (("ST002", "2026-12-17"), ("ST006", "2026-12-07"), ("ST011", "2026-11-09")):
