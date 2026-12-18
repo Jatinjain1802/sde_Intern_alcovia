@@ -8,7 +8,7 @@ import actions
 import faqs
 import scheduling
 import tools  # Register the student tools.
-from core import TOOLS, State, ToolError, call
+from core import TOOLS, State, ToolError, call, unique_object
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -39,7 +39,7 @@ class Handler(BaseHTTPRequestHandler):
                 length = int(self.headers.get("Content-Length", 0))
                 if not 0 < length <= 1024 * 1024:
                     raise ToolError("Supply a JSON request up to 1 MiB.")
-                body = json.loads(self.rfile.read(length))
+                body = json.loads(self.rfile.read(length), object_pairs_hook=unique_object)
                 data = call(self.server.state, path.removeprefix("/tools/"), body)
             else:
                 return self.unknown()

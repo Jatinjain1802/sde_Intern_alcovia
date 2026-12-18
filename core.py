@@ -1,10 +1,21 @@
 """Tool definitions, validation and shared access rules."""
 import json
+import unicodedata
 from contextlib import suppress
 from datetime import date, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+
+
+ACTIONS = ("reschedule_session", "escalate_to_coach", "log_feedback")
+
+
+def unique_object(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("Duplicate JSON key.")
+    return obj
 
 
 def load(name):
@@ -37,14 +48,31 @@ class State:
             })
         self.load_sessions()
         self.actions = []
+        self.log_error = False
+        self.replaying = False
         if self.log.exists():
-            with self.log.open(encoding="utf-8") as stream:
-                self.actions = [json.loads(line) for line in stream]
+            self.replay()
 
-            for event in self.actions:
-                if event["tool"] == "reschedule_session":
-                    args = event["args"]
-                    self.sessions[args["session_id"]]["start"] = args["new_datetime"]
+    def replay(self):
+        # With the fixed fixture clock, a valid request regenerates the
+        # exact event, including IDs, routing and the previous start.
+        self.replaying = True
+        try:
+            with self.log.open(encoding="utf-8") as stream:
+                for line in stream:
+                    event = json.loads(line, object_pairs_hook=unique_object)
+                    if not isinstance(event, dict) or event.get("tool") not in ACTIONS:
+                        raise ValueError("Unknown action.")
+                    body = {k: event.get(k) for k in ("role", "caller_id", "args")}
+                    call(self, event["tool"], body)
+                    if self.actions[-1] != event:
+                        raise ValueError("Inconsistent action.")
+        except (OSError, ValueError, RecursionError, ToolError):
+            self.log_error = True
+            self.actions.clear()
+            self.load_sessions()
+        finally:
+            self.replaying = False
 
     def load_sessions(self):
         self.sessions = {}
@@ -71,11 +99,15 @@ class State:
         self.actions = actions
 
     def append(self, action):
-        self.persist([*self.actions, action])
+        if self.replaying:
+            self.actions.append(action)
+        else:
+            self.persist([*self.actions, action])
 
     def reset(self):
         self.persist([])
         self.load_sessions()
+        self.log_error = False
 
     def scope(self, role, caller):
         if role == "teen" and caller in self.students:
@@ -127,6 +159,8 @@ def call(state, name, body):
     if any(not isinstance(body[k], str) or not body[k].strip() for k in ("role", "caller_id")):
         raise ToolError("Role and caller_id must be nonblank strings.")
     ctx = Context(state, body["role"], body["caller_id"])
+    if state.log_error and (name in ACTIONS or name == "list_sessions"):
+        raise ToolError("Action log unavailable. Stop and ask the operator to inspect it.")
     spec, handler = TOOLS[name]
     schema = spec["parameters"]
     args = body["args"]
@@ -139,6 +173,9 @@ def call(state, name, body):
         rule = schema["properties"][key]
         if not isinstance(value, str) or not value.strip():
             raise ToolError(f"{key} must be a nonblank string.")
+        if key in ("text", "reason", "summary"):
+            if not any(unicodedata.category(ch)[0] in "LNPS" for ch in value):
+                raise ToolError(f"{key} must contain visible text.")
         if "enum" in rule and value not in rule["enum"]:
             raise ToolError(f"Unsupported value for {key}.")
         if rule.get("format") == "date":
