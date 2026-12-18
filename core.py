@@ -41,6 +41,11 @@ class State:
             with self.log.open(encoding="utf-8") as stream:
                 self.actions = [json.loads(line) for line in stream]
 
+            for event in self.actions:
+                if event["tool"] == "reschedule_session":
+                    args = event["args"]
+                    self.sessions[args["session_id"]]["start"] = args["new_datetime"]
+
     def load_sessions(self):
         self.sessions = {}
         for session in load("sessions"):
