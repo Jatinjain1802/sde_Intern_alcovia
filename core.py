@@ -1,5 +1,6 @@
 """Tool definitions, validation and shared access rules."""
 import json
+from contextlib import suppress
 from datetime import date, datetime
 from pathlib import Path
 
@@ -23,7 +24,7 @@ class State:
         self.parents = {p["parent_id"]: p for p in load("parents")}
         self.coaches = {c["coach_id"]: c for c in load("coaches")}
 
-        self.faqs = load('faqs')
+        self.faqs = load("faqs")
         self.roadmaps = {r["student_id"]: r for r in load("roadmaps")}
         self.progress = {}
         for entry in load("progress_logs"):
@@ -35,6 +36,10 @@ class State:
                 "student_id": sid, "date": day, "log_id": entry["log_id"], "text": entry["text"]
             })
         self.load_sessions()
+        self.actions = []
+        if self.log.exists():
+            with self.log.open(encoding="utf-8") as stream:
+                self.actions = [json.loads(line) for line in stream]
 
     def load_sessions(self):
         self.sessions = {}
@@ -44,8 +49,27 @@ class State:
                 raise ValueError(f"Conflicting session records for {sid}")
             self.sessions[sid] = session
 
+    def persist(self, actions):
+        # This local server processes one request at a time. Replace the
+        # small log atomically so even a failed append leaves it readable.
+        temp = self.log.with_suffix(".jsonl.tmp")
+        try:
+            with temp.open("w", encoding="utf-8") as stream:
+                for action in actions:
+                    print(json.dumps(action), file=stream)
+            temp.replace(self.log)
+        except OSError:
+            with suppress(OSError):
+                temp.unlink(missing_ok=True)
+            raise ToolError("Action log unavailable. No changes made.") from None
+
+        self.actions = actions
+
+    def append(self, action):
+        self.persist([*self.actions, action])
+
     def reset(self):
-        self.log.write_text("", encoding="utf-8")
+        self.persist([])
         self.load_sessions()
 
     def scope(self, role, caller):

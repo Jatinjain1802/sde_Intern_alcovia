@@ -4,6 +4,7 @@ import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlsplit
 
+import actions
 import faqs
 import tools  # Register the student tools.
 from core import TOOLS, State, ToolError, call
