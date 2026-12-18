@@ -23,6 +23,7 @@ class State:
         self.parents = {p["parent_id"]: p for p in load("parents")}
         self.coaches = {c["coach_id"]: c for c in load("coaches")}
 
+        self.faqs = load('faqs')
         self.roadmaps = {r["student_id"]: r for r in load("roadmaps")}
         self.progress = {}
         for entry in load("progress_logs"):
