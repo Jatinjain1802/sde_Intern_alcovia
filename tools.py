@@ -1,96 +1,7 @@
-"""Tool definitions, validation and shared access rules."""
-import json
+"""Student read tools. All student_id parameters are authorized in core.call."""
 from datetime import datetime
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
-
-
-def load(name):
-    return json.loads((ROOT / "data" / f"{name}.json").read_text(encoding="utf-8"))
-
-
-class ToolError(Exception):
-    def __init__(self, message, code="invalid_request"):
-        self.error = {"code": code, "message": message}
-
-
-class State:
-    def __init__(self, log=ROOT / "actions_log.jsonl"):
-        self.log = log
-        self.now = datetime.fromisoformat(load("meta")["now"])
-        self.students = {s["student_id"]: s for s in load("students")}
-        self.parents = {p["parent_id"]: p for p in load("parents")}
-        self.coaches = {c["coach_id"]: c for c in load("coaches")}
-
-    def reset(self):
-        self.log.write_text("", encoding="utf-8")
-
-    def scope(self, role, caller):
-        if role == "teen" and caller in self.students:
-            return {caller}
-        if role == "parent" and caller in self.parents:
-            return {sid for sid in self.parents[caller]["student_ids"]
-                    if sid in self.students and caller in self.students[sid]["parent_ids"]}
-        if role == "coach" and caller in self.coaches:
-            return {sid for sid in self.coaches[caller]["student_ids"]
-                    if sid in self.students and caller == self.students[sid]["coach_id"]}
-        raise ToolError("Caller and role could not be verified.", "forbidden")
-
-
-class Context:
-    def __init__(self, state, role, caller):
-        self.state = state
-        self.role = role
-        self.caller = caller
-        self.visible = state.scope(role, caller)
-
-    def student(self, sid):
-        if sid not in self.visible:
-            raise ToolError("Student outside your scope. Use list_students.", "forbidden")
-        return self.state.students[sid]
-
-
-TOOLS = {}
-
-
-def string(description, **constraints):
-    return {"type": "string", "pattern": r"\S", "description": description, **constraints}
-
-
-def tool(properties, required=()):
-    def register(fn):
-        schema = {"type": "object", "properties": properties, "required": list(required),
-                  "additionalProperties": False}
-        spec = {"name": fn.__name__, "description": fn.__doc__, "parameters": schema}
-        TOOLS[fn.__name__] = (spec, fn)
-        return fn
-    return register
-
-
-def call(state, name, body):
-    if name not in TOOLS:
-        raise ToolError("Unknown tool. See GET /tools.", "not_found")
-    if not isinstance(body, dict) or set(body) != {"role", "caller_id", "args"}:
-        raise ToolError("Supply role, caller_id and args only.")
-    if any(not isinstance(body[k], str) or not body[k].strip() for k in ("role", "caller_id")):
-        raise ToolError("Role and caller_id must be nonblank strings.")
-    ctx = Context(state, body["role"], body["caller_id"])
-    spec, handler = TOOLS[name]
-    schema = spec["parameters"]
-    args = body["args"]
-    if not isinstance(args, dict) or args.keys() - schema["properties"].keys():
-        raise ToolError("Use only the arguments listed in GET /tools.")
-    for key in schema["required"]:
-        if key not in args:
-            raise ToolError(f"Missing required argument {key}.")
-    for key, value in args.items():
-        rule = schema["properties"][key]
-        if not isinstance(value, str) or not value.strip():
-            raise ToolError(f"{key} must be a nonblank string.")
-        if "enum" in rule and value not in rule["enum"]:
-            raise ToolError(f"Unsupported value for {key}.")
-    return handler(ctx, args)
+from core import STUDENT, ToolError, string, tool
 
 
 @tool({"name": string("Optional case-insensitive part of the student's name.")})
@@ -105,3 +16,65 @@ def list_students(ctx, args):
             result.append({"student_id": sid, "name": name, "grade": student["grade"],
                            "coach_id": student["coach_id"], "status": student["status"]})
     return {"students": result}
+
+
+def normalize(text):
+    return " ".join(text.casefold().split())
+
+
+@tool({"student_id": STUDENT}, required=["student_id"])
+def get_roadmap(ctx, args):
+    """Read goals and milestones. If missing or contradicted by later logs, ask the coach to confirm."""
+    sid = args["student_id"]
+    roadmap = ctx.state.roadmaps.get(sid)
+    if not roadmap:
+        raise ToolError("No roadmap recorded for this student.", "not_found")
+    completed = {normalize(m["title"]) for goal in roadmap["goals"]
+                 for m in goal["milestones"] if m["status"] == "done"}
+    for entry in ctx.state.progress.get(sid, []):
+        if entry["date"] > roadmap["updated_at"]:
+            text = normalize(entry["text"])
+            if any(f"'{title}' is still pending" in text for title in completed):
+                raise ToolError("Newer progress disputes a completed milestone. Confirm with the coach.",
+                                "needs_clarification")
+    return roadmap
+
+
+@tool({"student_id": STUDENT,
+       "from": string("First day, inclusive (YYYY-MM-DD).", format="date"),
+       "to": string("Last day, inclusive (YYYY-MM-DD).", format="date")}, required=["student_id"])
+def get_progress(ctx, args):
+    """Read dated progress entries, oldest first. Omit either bound for an open range. Empty means no records."""
+    start, end = args.get("from", "0001-01-01"), args.get("to", "9999-12-31")
+    if start > end:
+        raise ToolError("from must not be later than to.")
+    entries = ctx.state.progress.get(args["student_id"], [])
+    return {"entries": sorted((e for e in entries if start <= e["date"] <= end),
+                              key=lambda e: e["date"])}
+
+
+def start_time(session):
+    return datetime.fromisoformat(session["start"])
+
+
+def public_session(session):
+    fields = ("session_id", "student_id", "type", "mentor_name", "start", "duration_min", "status")
+    return {**{k: session[k] for k in fields}, "summary": session["summary_for_family"] or None}
+
+
+@tool({"student_id": STUDENT,
+       "status": string("Use upcoming for booked future sessions or past for elapsed starts.",
+                        enum=["upcoming", "past"])}, required=["student_id"])
+def list_sessions(ctx, args):
+    """Find sessions in chronological order. Omit status for all including cancellations. Null means no family summary."""
+    result = []
+    for session in ctx.state.sessions.values():
+        if session["student_id"] != args["student_id"]:
+            continue
+        future = start_time(session) > ctx.state.now
+        if args.get("status") == "upcoming" and (not future or session["status"] != "scheduled"):
+            continue
+        if args.get("status") == "past" and future:
+            continue
+        result.append(public_session(session))
+    return {"sessions": sorted(result, key=start_time)}

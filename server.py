@@ -4,7 +4,8 @@ import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import urlsplit
 
-from tools import TOOLS, State, ToolError, call
+import tools  # Register the student tools.
+from core import TOOLS, State, ToolError, call
 
 
 class Handler(BaseHTTPRequestHandler):
