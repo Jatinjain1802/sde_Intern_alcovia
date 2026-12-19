@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 492 260" fill="none">
+<defs>
+<radialGradient id="p" cx=".29" cy=".14" r=".94"><stop stop-color="#f8faff"/><stop offset=".22" stop-color="#c7d5ff"/><stop offset=".55" stop-color="#9c99ff"/><stop offset=".86" stop-color="#7265e4"/><stop offset="1" stop-color="#4b49ce"/></radialGradient>
+<linearGradient id="r"><stop stop-color="#7fbcff"/><stop offset=".4" stop-color="#ccf8ff"/><stop offset=".8" stop-color="#a3deff"/><stop offset="1" stop-color="#b8a1ff"/></linearGradient>
+<radialGradient id="m" cx=".2" cy=".2" r=".91"><stop stop-color="#fff3c6"/><stop offset=".45" stop-color="#ffbe92"/><stop offset="1" stop-color="#cc70ae"/></radialGradient>
+<radialGradient id="b" cx=".26" cy=".2" r=".9"><stop stop-color="#c9ffff"/><stop offset=".55" stop-color="#8ae0ff"/><stop offset="1" stop-color="#5591fb"/></radialGradient>
+<clipPath id="clip"><circle cx="290" cy="127" r="86"/></clipPath>
+<path id="star" d="M0-10Q1-1 8 0Q1 1 0 10Q-1 1-8 0Q-1-1 0-10Z" fill="#fff"/>
+</defs>
+<g transform="rotate(-23 290 127)" stroke="#e3efff" opacity=".33"><ellipse cx="290" cy="127" rx="235" ry="85"/><ellipse cx="290" cy="127" rx="330" ry="118"/><ellipse cx="290" cy="127" rx="273" ry="102" stroke-dasharray="2 7"/></g>
+<circle cx="116" cy="162" r="16" fill="url(#b)"/><circle cx="408" cy="53" r="20" fill="url(#m)"/>
+<g transform="rotate(-23 290 127)">
+<ellipse cx="290" cy="127" rx="157" ry="29" stroke="url(#r)" stroke-width="16"/>
+<circle cx="290" cy="127" r="86" fill="url(#p)"/>
+<g clip-path="url(#clip)" stroke="#fff" opacity=".15"><path d="M180 80Q350 114 410 75M180 90Q300 133 400 84M184 151Q330 213 398 142M180 131Q290 182 397 123" stroke-width="7"/><path d="M180 60Q282 104 408 62M180 165Q300 223 410 167" stroke-width="19"/></g>
+<path d="M133 127a157 29 0 0 0 314 0" stroke="url(#r)" stroke-width="16"/>
+<path d="M120 127a170 42 0 0 0 340 0" stroke="#bfdeff" stroke-width="1.5"/>
+</g>
+<use href="#star" x="161" y="68"/><use href="#star" x="399" y="188"/><use href="#star" transform="translate(178 219) scale(.6)"/><use href="#star" transform="translate(339 27) scale(.5)"/>
+<g fill="#fff" opacity=".75"><circle cx="82" cy="69" r="2"/><circle cx="128" cy="98" r="2"/><circle cx="203" cy="36" r="3"/><circle cx="363" cy="205" r="2"/><circle cx="448" cy="158" r="3"/><circle cx="61" cy="209" r="2"/><circle cx="254" cy="234" r="3"/></g></svg>

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alcovia · Assistant demo</title><link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css"><script src="app.js" defer></script>
+</head><body>
+<aside id="sidebar">
+ <div class="logo"><img width="36" src="mark.svg" alt="">Alcovia <button id="closeNav" class="mobile" aria-label="Close menu">×</button></div>
+ <div class="side-body">
+ <label class="tiny" for="as">Viewing as</label>
+ <div class="identity"><span class="avatar" id="initial">SV</span><div><b id="who">Sunita Verma</b><small id="role">Parent · P001</small></div><span data-icon="down"></span><select id="as" disabled aria-label="Choose a demo identity"></select></div>
+ <nav id="nav" aria-label="Assistant tools"></nav>
+ </div>
+ <div class="bottom"><button data-do="help"><span data-icon="help"></span>How it works</button>
+ <a href="https://github.com/Jatinjain1802/sde_Intern_alcovia" target="_blank" rel="noopener"><span data-icon="code"></span>Source code</a></div>
+</aside>
+<div id="shade"></div>
+<div id="content">
+<header><button class="mobile" id="menu" aria-label="Open tools"><span data-icon="menu"></span></button>
+ <span class="breadcrumb">Assistant playground</span><span class="badge">Demo</span>
+ <div class="spacer"></div><span class="date"><span data-icon="calendar"></span>21 Dec 2026 · 10:00 AM IST</span>
+ <button class="quiet" data-do="reset"><span data-icon="reset"></span>Reset demo</button>
+</header>
+<main id="main" tabindex="-1"><h1>Sessions</h1><div class="loading" role="status"><i></i>Loading the Python tools…</div></main>
+</div>
+<dialog id="dialog"><div id="modal"></div></dialog><div id="toast" role="status"></div>
+</body></html>
